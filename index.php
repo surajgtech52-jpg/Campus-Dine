@@ -15,7 +15,6 @@ if (isset($_POST['do_login'])) {
     $password = trim($_POST['password']); 
     $role_trying_to_access = $_SESSION['selected_role'];
 
-    // 1. Check if user exists with that Role
     $stmt = $conn->prepare("SELECT * FROM users WHERE moodle_id = ? AND role = ?");
     $stmt->bind_param("ss", $moodle_id, $role_trying_to_access);
     $stmt->execute();
@@ -24,17 +23,13 @@ if (isset($_POST['do_login'])) {
     if ($result->num_rows === 1) {
         $row = $result->fetch_assoc();
         
-        // 2. DIRECT COMPARISON
         if ($password == $row['password']) {
             $_SESSION['user_id'] = $moodle_id;
             $_SESSION['user_role'] = $role_trying_to_access;
             
-            // --- REDIRECT LOGIC ---
             if($role_trying_to_access == 'student' || $role_trying_to_access == 'teacher') {
-                // BOTH go to the same dashboard now
                 header("Location: dashboard.php");
             } else {
-                // Admin goes to separate panel
                 header("Location: admin_panel.php");
             }
             exit();
@@ -63,9 +58,15 @@ if(isset($_GET['reset_role'])) {
     <title>Campus Dine Login</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=<?php echo time(); ?>">
 </head>
-<body class="d-flex align-items-center min-vh-100 py-5">
+<body class="d-flex align-items-center min-vh-100 py-5 position-relative">
+
+<div class="position-absolute top-0 end-0 m-4">
+    <button id="darkModeToggle" class="btn btn-light rounded-pill border shadow-sm px-3 fw-bold" onclick="toggleDarkMode()" aria-label="Toggle Dark Mode">
+        <i class="fas fa-moon" id="darkModeIcon"></i>
+    </button>
+</div>
 
 <div class="container">
     <div class="row justify-content-center">
@@ -103,7 +104,7 @@ if(isset($_GET['reset_role'])) {
                     </div>
 
                     <?php if($error_msg): ?>
-                        <div class="alert alert-danger p-2 small mx-3 mb-4 rounded-pill"><?php echo $error_msg; ?></div>
+                        <div class="alert alert-danger p-2 small mx-3 mb-4 rounded-pill fw-bold border-0 shadow-sm"><?php echo $error_msg; ?></div>
                     <?php endif; ?>
 
                     <form method="POST">
@@ -118,7 +119,7 @@ if(isset($_GET['reset_role'])) {
                         </div>
 
                         <div class="mt-5">
-                            <button type="submit" name="do_login" class="btn btn-login-pink">LOGIN</button>
+                            <button type="submit" name="do_login" class="btn btn-login-pink shadow-sm">LOGIN</button>
                         </div>
                     </form>
                 </div>
@@ -128,6 +129,29 @@ if(isset($_GET['reset_role'])) {
         </div>
     </div>
 </div>
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    // --- DARK MODE LOGIC ---
+    const body = document.body;
+    const darkModeIcon = document.getElementById('darkModeIcon');
+    
+    // Check saved preference on load
+    if (localStorage.getItem('darkMode') === 'enabled') {
+        body.classList.add('dark-mode');
+        darkModeIcon.classList.replace('fa-moon', 'fa-sun');
+    }
+
+    function toggleDarkMode() {
+        body.classList.toggle('dark-mode');
+        if (body.classList.contains('dark-mode')) {
+            localStorage.setItem('darkMode', 'enabled');
+            darkModeIcon.classList.replace('fa-moon', 'fa-sun');
+        } else {
+            localStorage.setItem('darkMode', 'disabled');
+            darkModeIcon.classList.replace('fa-sun', 'fa-moon');
+        }
+    }
+</script>
 </body>
 </html>

@@ -1,14 +1,16 @@
 <?php
-session_start(); // <--- CRITICAL FIX: Required to read user session
+session_start();
 include 'db_connect.php';
 date_default_timezone_set('Asia/Kolkata');
 header('Content-Type: application/json');
 
-// 1. FETCH ORDERS
+// 1. FETCH ORDERS (With Teacher Highlight & Fallback Items)
 if(isset($_POST['fetch_orders'])) {
     $status = $_POST['status'];
     
-    $sql = "SELECT orders.*, users.full_name, users.phone 
+    // Join users to get full_name, phone, AND role
+    $sql = "SELECT orders.*, users.full_name, users.phone, users.role,
+            (SELECT GROUP_CONCAT(CONCAT(item_name, ' (x', quantity, ')') SEPARATOR '\n• ') FROM order_details WHERE order_id = orders.id) as item_list
             FROM orders 
             JOIN users ON orders.moodle_id = users.moodle_id 
             WHERE orders.status=? AND DATE(orders.order_date) = CURDATE() 
@@ -22,49 +24,63 @@ if(isset($_POST['fetch_orders'])) {
     $html = "";
     if($res->num_rows > 0) {
         while($row = $res->fetch_assoc()) {
-            $safe_items = htmlspecialchars($row['items']);
+            // Fallback for older orders without order_details
+            $raw_items = !empty($row['item_list']) ? "• " . $row['item_list'] : $row['items'];
+            $safe_items = htmlspecialchars($raw_items);
+            
             $student_name = htmlspecialchars($row['full_name']);
             $student_phone = htmlspecialchars($row['phone']);
             
+            // --- TEACHER HIGHLIGHT LOGIC ---
+            $is_teacher = ($row['role'] == 'teacher');
+            $card_classes = $is_teacher ? "border-danger border-2 shadow teacher-glow" : "border shadow-sm";
+            $teacher_badge = $is_teacher ? "<span class='badge bg-danger rounded-pill shadow-sm ms-2 px-2 py-1' style='font-size:0.65rem; letter-spacing:0.5px;'><i class='fas fa-chalkboard-teacher'></i> FACULTY</span>" : "";
+            
             $btn = "";
             if($status == 'Preparing') {
-                $btn = "<button class='btn btn-success btn-sm w-100 fw-bold' style='font-size: 0.8rem;' onclick='updateStatus({$row['id']}, \"Ready\")'>Mark Ready</button>";
+                $btn = "<button class='btn btn-success rounded-pill btn-sm w-100 fw-bold shadow-sm' style='font-size: 0.85rem;' onclick='updateStatus({$row['id']}, \"Ready\")'><i class='fas fa-check me-1'></i> Ready</button>";
             }
             if($status == 'Ready') {
-                $btn = "<button class='btn btn-dark btn-sm w-100 fw-bold' style='font-size: 0.8rem;' onclick='updateStatus({$row['id']}, \"Collected\")'>Collect</button>";
+                $btn = "<button class='btn btn-dark rounded-pill btn-sm w-100 fw-bold shadow-sm' style='font-size: 0.85rem;' onclick='updateStatus({$row['id']}, \"Collected\")'><i class='fas fa-box-open me-1'></i> Collect</button>";
+            }
+            if($status == 'Collected') {
+                $btn = "<span class='badge bg-secondary rounded-pill w-100 py-2'><i class='fas fa-check-double'></i> Done</span>";
             }
             
-            $html .= "<div class='admin-order-card p-2 mb-2 bg-white shadow-sm rounded border' style='font-size: 0.9rem;'>
-                        <div class='d-flex justify-content-between align-items-start mb-1'>
+            $html .= "<div class='admin-order-card p-3 mb-3 bg-white rounded-4 {$card_classes}' style='transition: transform 0.2s;'>
+                        <div class='d-flex justify-content-between align-items-start mb-2'>
                             <div class='flex-grow-1 pe-2'>
                                 <div class='d-flex align-items-center mb-1'>
-                                    <span class='text-muted small me-1 fw-bold'>ID:</span>
+                                    <span class='text-muted small me-1 fw-bold text-uppercase' style='letter-spacing:1px;'>ID:</span>
                                     <span class='fw-bold text-dark fs-5'>#{$row['order_code']}</span>
-                                    <span class='badge bg-light text-dark border ms-2' style='font-size: 0.7rem;'>{$row['pickup_time']}</span>
+                                    {$teacher_badge}
+                                    <span class='badge bg-light text-dark border ms-auto rounded-pill px-2' style='font-size: 0.75rem;'><i class='far fa-clock text-danger me-1'></i> {$row['pickup_time']}</span>
                                 </div>
-                                <div class='lh-1'>
-                                    <div class='fw-bold text-primary text-truncate' style='max-width: 140px;'>{$student_name}</div>
-                                    <div class='text-muted small mt-1'><i class='fas fa-phone-alt me-1'></i> {$student_phone}</div>
-                                </div>
-                            </div>
-                            <div class='w-50 p-2 rounded border border-danger bg-warning bg-opacity-10' style='min-width: 180px;'>
-                                <div class='text-uppercase fw-bolder text-danger mb-1' style='font-size: 0.7rem; letter-spacing: 0.5px;'>ITEMS:</div>
-                                <div class='fw-bolder text-dark' style='font-size: 0.95rem; line-height: 1.3; white-space: pre-line; color: #000 !important;'>
-                                    {$safe_items}
+                                <div class='lh-1 mt-2'>
+                                    <div class='fw-bold text-primary fs-6 text-truncate' style='max-width: 180px;'>{$student_name}</div>
+                                    <div class='text-muted small mt-2 fw-bold'><i class='fas fa-phone-alt me-1'></i> {$student_phone}</div>
                                 </div>
                             </div>
                         </div>
-                        <div class='d-flex justify-content-between align-items-center border-top pt-2 mt-1'>
+                        
+                        <div class='mt-2 p-2 rounded-3 border bg-light'>
+                            <div class='text-uppercase fw-bold text-muted mb-1 border-bottom pb-1' style='font-size: 0.65rem; letter-spacing: 1px;'>Order Summary</div>
+                            <div class='fw-bold text-dark' style='font-size: 0.85rem; line-height: 1.4; white-space: pre-line;'>{$safe_items}</div>
+                        </div>
+                        
+                        <div class='d-flex justify-content-between align-items-center border-top pt-3 mt-3'>
                             <div class='d-flex align-items-center'>
                                 <span class='text-muted small fw-bold text-uppercase me-2'>Total:</span>
                                 <span class='fw-bold text-dark fs-5'>₹{$row['total_price']}</span>
                             </div>
-                            <div style='width: 110px;'>{$btn}</div>
+                            <div style='width: 120px;'>{$btn}</div>
                         </div>
                       </div>";
         }
     } else { 
-        $html = "<div class='p-3 text-center text-muted opacity-50 small'><i class='fas fa-clipboard-list fa-2x mb-2'></i><br>No orders.</div>"; 
+        $html = "<div class='p-4 text-center text-muted opacity-50 bg-light rounded-4 border border-dashed mt-2'>
+                    <i class='fas fa-clipboard-list fa-2x mb-2'></i><br><span class='fw-bold small'>No orders here</span>
+                 </div>"; 
     }
     
     echo json_encode(['status' => 'success', 'html' => $html]);
@@ -82,16 +98,24 @@ if(isset($_POST['fetch_stats'])) {
     exit();
 }
 
-// 3. UPDATE STATUS
+// 3. UPDATE STATUS (Prepared Statement Fix)
 if(isset($_POST['update_status'])) {
     $id = $_POST['order_id'];
     $stat = $_POST['status'];
     $now = date('Y-m-d H:i:s');
     
-    if($stat == 'Ready') $conn->query("UPDATE orders SET status='$stat', ready_time='$now' WHERE id=$id");
-    elseif($stat == 'Collected') $conn->query("UPDATE orders SET status='$stat', collected_time='$now', updated_at='$now' WHERE id=$id");
-    else $conn->query("UPDATE orders SET status='$stat' WHERE id=$id");
+    if($stat == 'Ready') {
+        $stmt = $conn->prepare("UPDATE orders SET status=?, ready_time=? WHERE id=?");
+        $stmt->bind_param("ssi", $stat, $now, $id);
+    } elseif($stat == 'Collected') {
+        $stmt = $conn->prepare("UPDATE orders SET status=?, collected_time=?, updated_at=? WHERE id=?");
+        $stmt->bind_param("sssi", $stat, $now, $now, $id);
+    } else {
+        $stmt = $conn->prepare("UPDATE orders SET status=? WHERE id=?");
+        $stmt->bind_param("si", $stat, $id);
+    }
     
+    $stmt->execute();
     echo json_encode(['status' => 'success']);
     exit();
 }
@@ -205,9 +229,9 @@ if(isset($_POST['sched_item_single'])) {
     exit();
 }
 
-// 13. CHANGE PASSWORD (AJAX) - FIX APPLIED HERE
+// 13. CHANGE PASSWORD
 if(isset($_POST['change_password_admin'])) {
-    $pass = $_POST['new_password'];
+    $pass = password_hash($_POST['new_password'], PASSWORD_DEFAULT);
     
     if(isset($_SESSION['user_id'])) {
         $id = $_SESSION['user_id'];

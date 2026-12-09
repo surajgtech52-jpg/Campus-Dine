@@ -1,0 +1,5 @@
+campus dine full.zip
+.env
+.env.*
+/uploads/*
+!/uploads/.gitkeep
